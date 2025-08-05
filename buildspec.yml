@@ -1,0 +1,25 @@
+version: 0.2
+
+phases:
+  pre_build:
+    commands:
+      - aws ecr get-login-password --region ${REGION} | docker login --username AWS --password-stdin ${ACCOUNT_ID}.dkr.ecr.${REGION}.amazonaws.com
+      - aws codeartifact login  --tool npm --repository ${REPO_NAME} --domain ${DOMAIN} --domain-owner ${DOMAIN_OWNER} --region ${REGION}
+      - cp ~/.npmrc .
+  build:
+    commands:
+      - 'echo Build started on `date`'
+      - 'echo Building the Docker image using ${DOCKERFILE}...'
+      - 'docker build -f ${DOCKERFILE} -t ${APP_NAME} .'
+      #   Tagging command from ECR
+      - 'docker tag ${APP_NAME}:latest ${ACCOUNT_ID}.dkr.ecr.${REGION}.amazonaws.com/${APP_NAME}:${COMMIT_ID}'
+  post_build:
+    commands:
+      - 'echo Build completed on `date`'
+      - 'echo Pushing the Docker image...docker push ${ACCOUNT_ID}.dkr.ecr.${REGION}.amazonaws.com/${APP_NAME}:${COMMIT_ID}'
+      #   Push command from ECR
+      - 'docker push ${ACCOUNT_ID}.dkr.ecr.${REGION}.amazonaws.com/${APP_NAME}:${COMMIT_ID}'
+      #   Here name should be the name of the container from AWS ECS, you can get it under task-definition
+      - printf '[{"name":"%s","imageUri":"%s"}]' ${TASK_CONTAINER_NAME} ${ACCOUNT_ID}.dkr.ecr.${REGION}.amazonaws.com/${APP_NAME}:${COMMIT_ID} > imagedefinitions.json
+artifacts:
+  files: imagedefinitions.json
